@@ -614,6 +614,10 @@ sub check_implicit_mx {
             return (0, $reason);
           }
         }
+      } else {
+        $reason = "Implicit MX Record: ".$answer[0]->cname." does not resolve";
+        print "DEBUG: Test Failed - $reason\n" if $debug;
+        return (0, $reason);
       }
     }
   } else {

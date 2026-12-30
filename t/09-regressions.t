@@ -111,4 +111,9 @@ is((Net::validMX::invalid_mx($_))[0], 0, "$_ is a public address")
   like($reason, qr/does not resolve/, 'dangling CNAME reason');
 }
 
+# an implicit MX that is a dangling CNAME
+($rv, $reason) = check({'d.example A' => ['d.example. 60 IN CNAME gone.example.']});
+is($rv, 0, 'implicit MX: a dangling CNAME fails');
+like($reason, qr/does not resolve/, 'implicit MX: dangling CNAME reason');
+
 done_testing;
