@@ -150,4 +150,23 @@ like($reason, qr/Localhost/, 'LOCALHOST as MX reason');
   is($obj->int_to_truefalse(0), 'False', 'int_to_truefalse as a method');
 }
 
+# TXT records without SPF
+{
+  package FakeSearch;
+  sub search {
+    my ($self, $name, $type) = @_;
+    my $pkt = Net::DNS::Packet->new($name, $type);
+    $pkt->push(answer => Net::DNS::RR->new("$name. 60 IN TXT \"hello\""));
+    return $pkt;
+  }
+
+  package main;
+  no warnings qw(once redefine);
+  local *Net::DNS::Resolver::new = sub { return bless {}, 'FakeSearch' };
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  is((Net::validMX::check_spf_for_domain('d.example'))[0], 'suspect', 'check_spf_for_domain: no SPF record');
+  is(scalar(@warnings), 0, 'check_spf_for_domain: no warnings without SPF records');
+}
+
 done_testing;

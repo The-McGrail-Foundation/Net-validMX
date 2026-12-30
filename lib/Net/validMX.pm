@@ -894,7 +894,8 @@ sub dns_lookup {
 sub check_spf_for_domain {
   my %params = _args(\@_, ['domain'], [], 1);
   my $domain = $params{'domain'};
-  my ($dns, $query, $spf_line, @clauses, $found_spf);
+  my ($dns, $query, $spf_line, @clauses);
+  my $found_spf = 0;
 
   $dns = Net::DNS::Resolver->new;
   $query = $dns->search($domain, 'TXT');
