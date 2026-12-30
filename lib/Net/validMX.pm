@@ -165,11 +165,18 @@ sub version      { $VERSION; }
 # of arguments and the first one is a known key name, otherwise the
 # arguments are mapped onto the positional names.  With $trailing_pairs
 # set, the arguments after the positional ones are key => value pairs, as
-# in ($email, %params).
+# in ($email, %params).  The object of a method call is skipped.
+sub _is_object {
+  my ($arg) = @_;
+  return (ref $arg and UNIVERSAL::isa($arg, __PACKAGE__)) ? 1 : 0;
+}
+
 sub _args {
   my ($args, $positional, $named_only, $trailing_pairs) = @_;
   my %known = map { $_ => 1 } @$positional, @{$named_only || []};
   my %params;
+
+  $args = [@$args[1 .. $#$args]] if (@$args and _is_object($args->[0]));
 
   if (@$args and @$args % 2 == 0 and defined $args->[0] and not ref $args->[0] and $known{$args->[0]}) {
     %params = @$args;
@@ -268,7 +275,7 @@ sub check_valid_mx {
 
   #print "DEBUG: ref for \$_[0] ".ref($_[0]). "\n";
   #IN OO INSTEAD OF PROCEDURAL MODE?
-  if (uc(ref($_[0])) eq 'NET::VALIDMX') {
+  if (_is_object($_[0])) {
     $self = shift(@_);
     #foreach $ref (keys %$self) {
     #  print "DEBUG: OO MODE - $ref: $self->{$ref} \n";
@@ -547,12 +554,14 @@ sub _blank_exchange {
 
 sub check_implicit_mx {
   my %params = _args(\@_, ['domain', 'resolver', 'debug', 'resolution_problem_return'], ['query_timeout']);
+  my $self = _is_object($_[0]) ? $_[0] : undef;
   my ($SenderDomain, $res, $debug, $resolution_problem_return) = @params{'domain', 'resolver', 'debug', 'resolution_problem_return'};
 
   my ($rv, $reason, $packet, @answer, @answer2, $resolution_problem_status);
 
   #CONSTANTS/SETTABLE OPTIONS
   $resolution_problem_return = $RESOLUTION_PROBLEM_RETURN unless (defined $resolution_problem_return);
+  $res = $self->{'resolver'} if (not defined $res and defined $self);
   $res = $RESOLVER unless (defined $res);
   $res = _default_resolver(defined $params{'query_timeout'} ? $params{'query_timeout'} : $QUERY_TIMEOUT) unless (defined $res);
   return ($resolution_problem_return, 'Test '.($resolution_problem_return > 0 ? 'Passed' : 'Failed').' due to a Resolution Problem') unless (defined $res);
@@ -727,6 +736,7 @@ my @CHECK_VALID_MX_OPTIONS = qw(resolver debug allow_ip_address_as_mx resolution
 sub check_email_and_mx {
   my %params = _args(\@_, ['email'], \@CHECK_VALID_MX_OPTIONS);
   my $email = $params{'email'};
+  my $self = _is_object($_[0]) ? $_[0] : undef;
   my ($rv, $fail_reason, $status, $debug, %mx_options);
 
   #OPTIONS FORWARDED TO check_valid_mx
@@ -758,11 +768,7 @@ sub check_email_and_mx {
   }
 
   # CHECK FOR VALID MX RECORD
-  if (%mx_options) {
-    ($rv, $fail_reason) = Net::validMX::check_valid_mx(email => $email, %mx_options);
-  } else {
-    ($rv, $fail_reason) = Net::validMX::check_valid_mx($email);
-  }
+  ($rv, $fail_reason) = Net::validMX::check_valid_mx((defined $self ? $self : ()), email => $email, %mx_options);
 
   if ($rv < 1) {
     return($rv, $fail_reason, $email);

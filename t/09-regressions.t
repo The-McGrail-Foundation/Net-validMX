@@ -138,4 +138,16 @@ is(Net::validMX::check_email_validity('user@d.example'), 1, 'the same address wi
 is($rv, 0, 'LOCALHOST as MX fails');
 like($reason, qr/Localhost/, 'LOCALHOST as MX reason');
 
+# method calls
+{
+  my $obj = Net::validMX->new(resolver => FakeResolver->new('d.example A' => ['d.example. 60 IN A 93.184.215.14']));
+  is_deeply([$obj->check_email_and_mx('user @d.example')], [1, 'Passed', 'user@d.example'], 'check_email_and_mx as a method');
+  is_deeply([$obj->check_email_and_mx(email => 'user@d.example')], [1, 'Passed', 'user@d.example'], 'check_email_and_mx as a method, named');
+  is(($obj->check_implicit_mx('d.example'))[0], 1, 'check_implicit_mx as a method');
+  is($obj->check_email_validity('user@d.example'), 1, 'check_email_validity as a method');
+  is(scalar($obj->get_domain_from_email('user@d.example')), 'd.example', 'get_domain_from_email as a method');
+  is(($obj->invalid_mx('10.0.0.1'))[0], 2, 'invalid_mx as a method');
+  is($obj->int_to_truefalse(0), 'False', 'int_to_truefalse as a method');
+}
+
 done_testing;
