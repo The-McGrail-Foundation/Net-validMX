@@ -120,4 +120,14 @@ like($reason, qr/does not resolve/, 'implicit MX: dangling CNAME reason');
 is(Net::validMX::check_email_validity("user\@d.example\n"), 0, 'an address with a trailing newline is not valid');
 is(Net::validMX::check_email_validity('user@d.example'), 1, 'the same address without it is valid');
 
+# sender is an alias of email
+{
+  my $res = FakeResolver->new('d.example A' => ['d.example. 60 IN A 93.184.215.14']);
+  my @warnings;
+  local $SIG{__WARN__} = sub { push @warnings, @_ };
+  ($rv) = Net::validMX::check_valid_mx(sender => 'user@d.example', resolver => $res);
+  is($rv, 1, 'check_valid_mx: sender is used');
+  is(scalar(@warnings), 0, 'check_valid_mx: no warnings with sender');
+}
+
 done_testing;

@@ -284,6 +284,8 @@ sub check_valid_mx {
 
   $params{'email'} || $params{'sender'} || return (0, 'A blank email address will not be tested.');
 
+  $params{'email'} = $params{'sender'} unless ($params{'email'});
+
   #CONSTANTS / SETTABLE OPTIONS
   $params{'debug'} = $DEBUG unless (defined $params{'debug'});
   $params{'allow_ip_address_as_mx'} = $ALLOW_IP_ADDRESS_AS_MX unless (defined $params{'allow_ip_address_as_mx'});
