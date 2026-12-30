@@ -370,7 +370,7 @@ sub check_valid_mx {
           print "DEBUG: $i - MX Answer - Type: ".$answer[$i]->type." - Exchange: ".$answer[$i]->exchange." - Length: ".length($answer[$i]->exchange)."\n" if $params{'debug'};
 
           #localhost isn't a valid MX so return false
-          if ($answer[$i]->exchange eq 'localhost') {
+          if ($answer[$i]->exchange =~ /^localhost\.?$/i) {
             $reason = 'Invalid use of Localhost as an MX record';
             print "DEBUG: Test Failed - $reason\n" if $params{'debug'};
             return (0, $reason);

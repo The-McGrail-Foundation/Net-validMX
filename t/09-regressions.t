@@ -130,4 +130,12 @@ is(Net::validMX::check_email_validity('user@d.example'), 1, 'the same address wi
   is(scalar(@warnings), 0, 'check_valid_mx: no warnings with sender');
 }
 
+# localhost in any case
+($rv, $reason) = check({
+  'd.example MX' => ['d.example. 60 IN MX 10 LOCALHOST.'],
+  'LOCALHOST A'  => ['localhost. 60 IN A 93.184.215.14'],
+});
+is($rv, 0, 'LOCALHOST as MX fails');
+like($reason, qr/Localhost/, 'LOCALHOST as MX reason');
+
 done_testing;
