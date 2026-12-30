@@ -680,8 +680,8 @@ sub invalid_mx {
     return (1, "Invalid use of an experimental IP ($ip) as an MX record");
   } 
 
-  #Reserved for benchmark tests of interconnect devices 192.18.0.0/15 courtesy of Mark Damrose
-  if ($ip =~ /^192\.1[89]\./) {
+  #Reserved for benchmark tests of interconnect devices 198.18.0.0/15 courtesy of Mark Damrose
+  if ($ip =~ /^198\.1[89]\./) {
     return (1, "Invalid use of a reserved IP ($ip) as an MX record");
   } 
 

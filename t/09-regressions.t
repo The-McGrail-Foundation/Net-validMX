@@ -71,4 +71,8 @@ is($rv, 1, 'implicit MX through a CNAME with only an AAAA record');
 });
 is($rv, 1, 'MX through a CNAME with only an AAAA record');
 
+# the benchmark range is 198.18.0.0/15
+is((Net::validMX::invalid_mx($_))[0], 1, "$_ is reserved") foreach (qw(198.18.0.1 198.19.255.1));
+is((Net::validMX::invalid_mx('192.18.0.1'))[0], 0, '192.18.0.1 is a public address');
+
 done_testing;
