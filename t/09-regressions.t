@@ -75,4 +75,12 @@ is($rv, 1, 'MX through a CNAME with only an AAAA record');
 is((Net::validMX::invalid_mx($_))[0], 1, "$_ is reserved") foreach (qw(198.18.0.1 198.19.255.1));
 is((Net::validMX::invalid_mx('192.18.0.1'))[0], 0, '192.18.0.1 is a public address');
 
+# reserved IPv6 ranges
+is((Net::validMX::invalid_mx($_))[0], 2, "$_ is a unique local address")
+  foreach (qw(fc00:0:0:0:0:0:0:1 fc00:1:0:0:0:0:0:1 fd12:3456:0:0:0:0:0:1 FD12::1));
+is((Net::validMX::invalid_mx($_))[0], 1, "$_ is not a valid MX")
+  foreach (qw(0:0:0:0:0:0:0:1 ::1 0:0:0:0:0:0:0:0 :: fe80::1 fe90:0:0:0:0:0:0:1 febf::1 ff02::1 2001:db8::1));
+is((Net::validMX::invalid_mx($_))[0], 0, "$_ is a public address")
+  foreach (qw(2606:4700:0:0:0:0:0:1 2001:4860:4860::8888 2606:4700::));
+
 done_testing;

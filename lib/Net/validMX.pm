@@ -651,13 +651,23 @@ sub invalid_mx {
   }
 
   #fc00::/7
-  if ($flag_intranets && $ip =~ /^fc00\:0\:/i) {
+  if ($flag_intranets && $ip =~ /^f[cd][0-9a-f]{2}:/i) {
     return (2, "Invalid use of unique local address (e.g. $ip) range for MX");
   }
 
-  #fd00::/8
-  if ($flag_intranets && $ip =~ /^fd00\:0\:/i) {
-    return (2, "Invalid use of private IP (e.g. $ip) range for MX");
+  #IPv6 unspecified :: and loopback ::1
+  if ($ip =~ /^[0:]*:0*[01]?$/) {
+    return (1, "Invalid use of an unspecified or loopback IP ($ip) as an MX record");
+  }
+
+  #IPv6 multicast ff00::/8
+  if ($ip =~ /^ff[0-9a-f]{2}:/i) {
+    return (1, "Invalid use of a Multicast IP range ($ip) as an MX record");
+  }
+
+  #IPv6 documentation 2001:db8::/32
+  if ($ip =~ /^2001:0?db8:/i) {
+    return (1, "Invalid use of a reserved IP ($ip) as an MX record");
   }
 
   #DHCP auto-discover added per Matthew van Eerde recomendation 169.254/16
@@ -666,7 +676,7 @@ sub invalid_mx {
   }
 
   #IPv6 link-local addresses fe80::/10
-  if ($ip =~ /^fe80\:0\:/i) {
+  if ($ip =~ /^fe[89ab][0-9a-f]:/i) {
     return (1, "Invalid use of a link-local IP range ($ip) as an MX record");
   }
 
