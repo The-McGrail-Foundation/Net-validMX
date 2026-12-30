@@ -540,7 +540,7 @@ sub check_implicit_mx {
   my ($rv, $reason, $packet, @answer, @answer2, $resolution_problem_status);
 
   #CONSTANTS/SETTABLE OPTIONS
-  $resolution_problem_return ||= $RESOLUTION_PROBLEM_RETURN;
+  $resolution_problem_return = $RESOLUTION_PROBLEM_RETURN unless (defined $resolution_problem_return);
   $res = $RESOLVER unless (defined $res);
   $res = _default_resolver(defined $params{'query_timeout'} ? $params{'query_timeout'} : $QUERY_TIMEOUT) unless (defined $res);
   return ($resolution_problem_return, 'Test '.($resolution_problem_return > 0 ? 'Passed' : 'Failed').' due to a Resolution Problem') unless (defined $res);
@@ -581,7 +581,7 @@ sub check_implicit_mx {
       if (!defined ($packet)) {
         #THERE WAS AN ERROR TRYING TO RESOLVE THE CNAME FOR THE MAIL EXCHANGE
         print "DEBUG: Test Passed by Default\n" if $debug;
-        return (1, '');
+        return ($resolution_problem_return, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
       }
 
       if ($packet->header->ancount > 0) {

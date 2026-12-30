@@ -53,4 +53,10 @@ is($rv, 0, 'SERVFAIL fails with resolution_problem_return => 0');
 }, resolution_problem_return => 0);
 is($rv, 1, 'a good MX after one with a resolution problem passes');
 
+# resolution_problem_return => 0 applies to the implicit MX too
+($rv) = check({'d.example A' => 'TIMEOUT'}, resolution_problem_return => 0);
+is($rv, 0, 'implicit MX: timeout fails with resolution_problem_return => 0');
+($rv) = check({'d.example A' => ['d.example. 60 IN CNAME c.example.'], 'c.example A' => 'TIMEOUT'}, resolution_problem_return => 0);
+is($rv, 0, 'implicit MX: timeout on the CNAME fails with resolution_problem_return => 0');
+
 done_testing;
