@@ -470,7 +470,8 @@ sub check_valid_mx {
                   }
                 }
 
-                #MX RECORD IS A CNAME WHICH DOES NOT RESOLVE
+                #MX RECORD IS A CNAME WHICH DOES NOT RESOLVE, FAIL ONLY IF IT IS THE LAST ONE
+                next if ($i < $#answer);
                 $reason = "MX Record: ".$answer2[0]->cname." does not resolve";
                 print "DEBUG: Test Failed - $reason\n" if $params{'debug'};
                 return (0, $reason);

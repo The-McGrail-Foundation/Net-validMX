@@ -98,4 +98,17 @@ is((Net::validMX::invalid_mx($_))[0], 0, "$_ is a public address")
   is($rv, 0, 'chained CNAME with debug fails');
 }
 
+# an MX that is a dangling CNAME
+{
+  my %zone = (
+    'd.example MX' => ['d.example. 60 IN MX 10 m1.example.', 'd.example. 60 IN MX 20 m2.example.'],
+    'm1.example A' => ['m1.example. 60 IN CNAME gone.example.'],
+  );
+  ($rv) = check({%zone, 'm2.example A' => ['m2.example. 60 IN A 93.184.215.14']});
+  is($rv, 1, 'a good MX after a dangling CNAME passes');
+  ($rv, $reason) = check({%zone, 'm2.example A' => ['m2.example. 60 IN CNAME gone.example.']});
+  is($rv, 0, 'only dangling CNAMEs fail');
+  like($reason, qr/does not resolve/, 'dangling CNAME reason');
+}
+
 done_testing;
