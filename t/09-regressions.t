@@ -83,4 +83,19 @@ is((Net::validMX::invalid_mx($_))[0], 1, "$_ is not a valid MX")
 is((Net::validMX::invalid_mx($_))[0], 0, "$_ is a public address")
   foreach (qw(2606:4700:0:0:0:0:0:1 2001:4860:4860::8888 2606:4700::));
 
+# a chained CNAME fails also with debug enabled
+{
+  my $output = '';
+  open(my $fh, '>', \$output) or die $!;
+  my $stdout = select($fh);
+  ($rv, $reason) = eval { check({
+    'd.example MX' => ['d.example. 60 IN MX 10 m.example.'],
+    'm.example A'  => ['m.example. 60 IN CNAME c1.example.'],
+    'c1.example A' => ['c1.example. 60 IN CNAME c2.example.', 'c2.example. 60 IN A 93.184.215.14'],
+  }, debug => 1) };
+  select($stdout);
+  is($@, '', 'chained CNAME with debug does not die');
+  is($rv, 0, 'chained CNAME with debug fails');
+}
+
 done_testing;

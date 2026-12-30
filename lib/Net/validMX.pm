@@ -439,8 +439,8 @@ sub check_valid_mx {
               if ($packet->header->ancount > 0) {
                 if (defined ($packet->answer)) {
                   @answer3 = $packet->answer; 
-                  print "DEBUG: $i - CNAME Resolution of Type: ".$answer3[0]->type." - Address: ".$answer3[0]->address."\n" if $params{'debug'};
                   if ($answer3[0]->type =~ /^A(?:AAA)?$/) {
+                    print "DEBUG: $i - CNAME Resolution of Type: ".$answer3[0]->type." - Address: ".$answer3[0]->address."\n" if $params{'debug'};
                     ($rv, $reason) = invalid_mx($answer3[0]->address);
                     if ($rv == 1 or ($rv == 2 && $i == $#answer)) {
                       if ($rv == 2) {
