@@ -202,6 +202,16 @@ sub _default_resolver {
   return $res;
 }
 
+# Send a query, any reply that does not tell if the records exist (SERVFAIL,
+# REFUSED, ...) is a resolution problem and returns undef like a timeout
+sub _lookup {
+  my ($res, $name, $type) = @_;
+  my $packet = $res->send($name, $type);
+
+  return undef unless (defined $packet);
+  return $packet->header->rcode =~ /^(?:NOERROR|NXDOMAIN)$/ ? $packet : undef;
+}
+
 sub new {
   my ($class, %params) = @_;
   my $self = bless {%params}, $class;
@@ -309,7 +319,7 @@ sub check_valid_mx {
     }
 
     #Perform the DNS Query - Changed to Send instead of Query method to utilize the ancount method
-    $packet = $res->send($domain,'MX');
+    $packet = _lookup($res, $domain, 'MX');
 
     #Net::DNS::Resolver had an error
     if (!defined $packet) {
@@ -366,10 +376,11 @@ sub check_valid_mx {
 
           #resolve the exchange record
           if (!_blank_exchange($answer[$i]) and $answer[$i]->exchange !~ /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/) {
-            $packet = $res->send($answer[$i]->exchange, 'A'); 
+            $packet = _lookup($res, $answer[$i]->exchange, 'A');
  
             if (!defined ($packet)) {
               #THERE WAS AN ERROR TRYING TO RESOLVE THE MAIL EXCHANGE
+              next if ($params{'resolution_problem_return'} <= 0 and $i < $#answer);
               print "DEBUG: Test Passed by Default\n" if $params{'debug'};
               return ($params{'resolution_problem_return'}, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
             }
@@ -377,10 +388,11 @@ sub check_valid_mx {
 
             #TEST TO SEE IF IT'S AN AAAA IPv6 RECORD - Thanks to Subramanian MOONESAMY sm@megawatt.resistor.net for pointing this out!
             if (defined $packet && $packet->header->ancount < 1) {
-              $packet = $res->send($answer[$i]->exchange, 'AAAA');
+              $packet = _lookup($res, $answer[$i]->exchange, 'AAAA');
 
               if (!defined ($packet)) {
                 #THERE WAS AN ERROR TRYING TO RESOLVE THE MAIL EXCHANGE
+                next if ($params{'resolution_problem_return'} <= 0 and $i < $#answer);
                 print "DEBUG: Test Passed by Default\n" if $params{'debug'};
                 return ($params{'resolution_problem_return'}, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
               }
@@ -406,10 +418,11 @@ sub check_valid_mx {
                 return (1, '');
               }
             } elsif ($answer2[0]->type eq "CNAME") {
-              $packet = $res->send($answer2[0]->cname,'A');
+              $packet = _lookup($res, $answer2[0]->cname, 'A');
 
               if (!defined ($packet)) {
                 #THERE WAS AN ERROR TRYING TO RESOLVE THE CNAME FOR THE MAIL EXCHANGE
+                next if ($params{'resolution_problem_return'} <= 0 and $i < $#answer);
                 print "DEBUG: Test Passed by Default\n" if $params{'debug'};
                 return ($params{'resolution_problem_return'}, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
               }
@@ -540,7 +553,7 @@ sub check_implicit_mx {
 
   print "DEBUG: Checking for Implicit MX Records\n" if $debug;
   #NO MX RECORDS RETURNED - CHECK FOR IMPLICIT MX RECORD BY A RECORD per Jan-Pieter Cornet recommendation
-  $packet = $res->send($SenderDomain,'A');
+  $packet = _lookup($res, $SenderDomain, 'A');
   if (!defined ($packet)) {
     #THERE WAS AN ERROR - NO IMPLICIT A RECORD COULD BE RESOLVED
     print "DEBUG: Test Passed by Default\n" if $debug;
@@ -563,7 +576,7 @@ sub check_implicit_mx {
     } elsif ($answer[0]->type eq "CNAME") {
       #IS THIS REALLY A NECESSARY TEST?  SHOULD WE BE TESTING FOR IMPLICIT CNAME RECORDS?
       print "DEBUG: $SenderDomain has no MX Records - Using CNAME to Check for Implicit A Record: ".$answer[0]->cname."\n" if $debug;
-      $packet = $res->send($answer[0]->cname,'A');
+      $packet = _lookup($res, $answer[0]->cname, 'A');
 
       if (!defined ($packet)) {
         #THERE WAS AN ERROR TRYING TO RESOLVE THE CNAME FOR THE MAIL EXCHANGE

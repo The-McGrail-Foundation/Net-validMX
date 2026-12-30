@@ -1,0 +1,56 @@
+#!/usr/bin/perl -T
+
+use lib 'lib';
+
+use strict;
+use warnings;
+
+use Test::More;
+
+use Net::DNS;
+use Net::validMX;
+
+# Offline resolver: answers from the zone passed to new.  A value is a list
+# of records, an rcode, or 'TIMEOUT' for a query without a reply.
+package FakeResolver;
+
+sub new { my ($class, %zone) = @_; return bless { zone => \%zone }, $class; }
+
+sub send {
+  my ($self, $name, $type) = @_;
+  $name =~ s/\.$//;
+  my $data = $self->{zone}{"$name $type"};
+  return undef if (defined $data and !ref $data and $data eq 'TIMEOUT');
+  my $pkt = Net::DNS::Packet->new($name, $type);
+  $pkt->header->qr(1);
+  $pkt->header->rcode(ref $data ? 'NOERROR' : defined $data ? $data : 'NXDOMAIN');
+  $pkt->push(answer => Net::DNS::RR->new($_)) foreach (ref $data ? @$data : ());
+  return $pkt;
+}
+
+package main;
+
+# check_valid_mx on user@d.example with the given zone
+sub check {
+  my ($zone, %options) = @_;
+  return Net::validMX::check_valid_mx(email => 'user@d.example', resolver => FakeResolver->new(%$zone), %options);
+}
+
+my ($rv, $reason);
+
+# SERVFAIL is a resolution problem, not a missing record
+foreach my $rcode (qw(SERVFAIL REFUSED)) {
+  ($rv, $reason) = check({'d.example MX' => $rcode, 'd.example A' => $rcode});
+  is($rv, 1, "$rcode on the MX lookup passes by default");
+  like($reason, qr/Resolution Problem/, "$rcode on the MX lookup is a resolution problem");
+}
+($rv) = check({'d.example MX' => 'SERVFAIL'}, resolution_problem_return => 0);
+is($rv, 0, 'SERVFAIL fails with resolution_problem_return => 0');
+($rv) = check({
+  'd.example MX'  => ['d.example. 60 IN MX 10 m1.example.', 'd.example. 60 IN MX 20 m2.example.'],
+  'm1.example A'  => 'SERVFAIL',
+  'm2.example A'  => ['m2.example. 60 IN A 93.184.215.14'],
+}, resolution_problem_return => 0);
+is($rv, 1, 'a good MX after one with a resolution problem passes');
+
+done_testing;
