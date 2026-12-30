@@ -212,6 +212,15 @@ sub _lookup {
   return $packet->header->rcode =~ /^(?:NOERROR|NXDOMAIN)$/ ? $packet : undef;
 }
 
+# Address records of a host: A or, if there are none, AAAA
+sub _lookup_address {
+  my ($res, $name) = @_;
+  my $packet = _lookup($res, $name, 'A');
+
+  return $packet if (!defined $packet or $packet->header->ancount > 0);
+  return _lookup($res, $name, 'AAAA');
+}
+
 sub new {
   my ($class, %params) = @_;
   my $self = bless {%params}, $class;
@@ -418,7 +427,7 @@ sub check_valid_mx {
                 return (1, '');
               }
             } elsif ($answer2[0]->type eq "CNAME") {
-              $packet = _lookup($res, $answer2[0]->cname, 'A');
+              $packet = _lookup_address($res, $answer2[0]->cname);
 
               if (!defined ($packet)) {
                 #THERE WAS AN ERROR TRYING TO RESOLVE THE CNAME FOR THE MAIL EXCHANGE
@@ -431,7 +440,7 @@ sub check_valid_mx {
                 if (defined ($packet->answer)) {
                   @answer3 = $packet->answer; 
                   print "DEBUG: $i - CNAME Resolution of Type: ".$answer3[0]->type." - Address: ".$answer3[0]->address."\n" if $params{'debug'};
-                  if ($answer3[0]->type eq "A") {
+                  if ($answer3[0]->type =~ /^A(?:AAA)?$/) {
                     ($rv, $reason) = invalid_mx($answer3[0]->address);
                     if ($rv == 1 or ($rv == 2 && $i == $#answer)) {
                       if ($rv == 2) {
@@ -553,7 +562,7 @@ sub check_implicit_mx {
 
   print "DEBUG: Checking for Implicit MX Records\n" if $debug;
   #NO MX RECORDS RETURNED - CHECK FOR IMPLICIT MX RECORD BY A RECORD per Jan-Pieter Cornet recommendation
-  $packet = _lookup($res, $SenderDomain, 'A');
+  $packet = _lookup_address($res, $SenderDomain);
   if (!defined ($packet)) {
     #THERE WAS AN ERROR - NO IMPLICIT A RECORD COULD BE RESOLVED
     print "DEBUG: Test Passed by Default\n" if $debug;
@@ -563,7 +572,7 @@ sub check_implicit_mx {
   print "DEBUG: Number of Answers in the Implicit A record resolution packet is: ".$packet->header->ancount."\n" if $debug;
   if ($packet->header->ancount > 0) {
     @answer = $packet->answer;
-    if ($answer[0]->type eq "A") {
+    if ($answer[0]->type =~ /^A(?:AAA)?$/) {
       print "DEBUG: $SenderDomain has no MX Records - Using Implicit A Record: ".$answer[0]->address."\n" if $debug;
       ($rv, $reason) = invalid_mx($answer[0]->address);
       if ($rv) {
@@ -576,7 +585,7 @@ sub check_implicit_mx {
     } elsif ($answer[0]->type eq "CNAME") {
       #IS THIS REALLY A NECESSARY TEST?  SHOULD WE BE TESTING FOR IMPLICIT CNAME RECORDS?
       print "DEBUG: $SenderDomain has no MX Records - Using CNAME to Check for Implicit A Record: ".$answer[0]->cname."\n" if $debug;
-      $packet = _lookup($res, $answer[0]->cname, 'A');
+      $packet = _lookup_address($res, $answer[0]->cname);
 
       if (!defined ($packet)) {
         #THERE WAS AN ERROR TRYING TO RESOLVE THE CNAME FOR THE MAIL EXCHANGE
@@ -587,7 +596,7 @@ sub check_implicit_mx {
       if ($packet->header->ancount > 0) {
         if (defined ($packet->answer)) {
           @answer2 = $packet->answer;
-          if ($answer2[0]->type eq "A") {
+          if ($answer2[0]->type =~ /^A(?:AAA)?$/) {
              print "DEBUG: CNAME Resolution of Type: ".$answer2[0]->type." - Address: ".$answer2[0]->address."\n" if $debug;
             ($rv, $reason) = invalid_mx($answer2[0]->address);
             if ($rv > 0) {

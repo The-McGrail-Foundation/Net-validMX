@@ -59,4 +59,16 @@ is($rv, 0, 'implicit MX: timeout fails with resolution_problem_return => 0');
 ($rv) = check({'d.example A' => ['d.example. 60 IN CNAME c.example.'], 'c.example A' => 'TIMEOUT'}, resolution_problem_return => 0);
 is($rv, 0, 'implicit MX: timeout on the CNAME fails with resolution_problem_return => 0');
 
+# hosts with only AAAA records
+($rv) = check({'d.example AAAA' => ['d.example. 60 IN AAAA 2606:4700::1']});
+is($rv, 1, 'implicit MX with only an AAAA record');
+($rv) = check({'d.example A' => ['d.example. 60 IN CNAME c.example.'], 'c.example AAAA' => ['c.example. 60 IN AAAA 2606:4700::1']});
+is($rv, 1, 'implicit MX through a CNAME with only an AAAA record');
+($rv) = check({
+  'd.example MX'   => ['d.example. 60 IN MX 10 m.example.'],
+  'm.example A'    => ['m.example. 60 IN CNAME c.example.'],
+  'c.example AAAA' => ['c.example. 60 IN AAAA 2606:4700::1'],
+});
+is($rv, 1, 'MX through a CNAME with only an AAAA record');
+
 done_testing;
