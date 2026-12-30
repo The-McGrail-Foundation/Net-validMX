@@ -58,7 +58,8 @@ USE
     failure. We return a success to prevent DNS outages and delays from
     producing too many false positives. A timeout and any reply other than
     NOERROR or NXDOMAIN, such as SERVFAIL or REFUSED, are resolution
-    problems. To return a failure instead, set "resolution_problem_return"
+    problems, and so is a corrupt reply with fewer records than its header
+    announces. To return a failure instead, set "resolution_problem_return"
     to 0:
 
             ($rv, $reason) = Net::validMX::check_valid_mx(email => 'kevin.mcgrail@peregrinehw.com', resolution_problem_return => 0);
@@ -329,9 +330,9 @@ UPDATE HISTORY
     v2.7.0 Released December 30, 2026. Changes that can affect existing
     code: "new" keeps its settings in the object and no longer changes the
     "$Net::validMX::*" defaults of the function calls; SERVFAIL, REFUSED and
-    similar DNS replies are resolution problems and pass by default;
-    check_email_validity rejects a trailing newline; an implicit MX that is
-    a CNAME that does not resolve fails.
+    similar DNS replies, and corrupt ones, are resolution problems and pass
+    by default; check_email_validity rejects a trailing newline; an implicit
+    MX that is a CNAME that does not resolve fails.
 
 HOMEPAGE
     Releases can be found at http://www.mcgrail.com/downloads/Net-validMX

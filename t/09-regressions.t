@@ -11,7 +11,9 @@ use Net::DNS;
 use Net::validMX;
 
 # Offline resolver: answers from the zone passed to new.  A value is a list
-# of records, an rcode, or 'TIMEOUT' for a query without a reply.
+# of records, an rcode, 'TIMEOUT' for a query without a reply, or a corrupt
+# reply: { answer => [records], ancount => announced number of records,
+# cut => bytes missing at the end }.
 package FakeResolver;
 
 sub new { my ($class, %zone) = @_; return bless { zone => \%zone }, $class; }
@@ -21,10 +23,18 @@ sub send {
   $name =~ s/\.$//;
   my $data = $self->{zone}{"$name $type"};
   return undef if (defined $data and !ref $data and $data eq 'TIMEOUT');
+  my $corrupt = ref $data eq 'HASH' ? $data : undef;
+  $data = $corrupt->{answer} || [] if $corrupt;
   my $pkt = Net::DNS::Packet->new($name, $type);
   $pkt->header->qr(1);
   $pkt->header->rcode(ref $data ? 'NOERROR' : defined $data ? $data : 'NXDOMAIN');
   $pkt->push(answer => Net::DNS::RR->new($_)) foreach (ref $data ? @$data : ());
+  if ($corrupt) {
+    my $wire = $pkt->data;
+    substr($wire, 6, 2) = pack('n', $corrupt->{ancount}) if defined $corrupt->{ancount};
+    substr($wire, -$corrupt->{cut}) = '' if $corrupt->{cut};
+    $pkt = Net::DNS::Packet->new(\$wire);
+  }
   return $pkt;
 }
 
@@ -199,6 +209,42 @@ foreach my $isp (qw(aol hotmail live gmail)) {
   foreach my $typed ("user\@$isp", "user\@$isp.") {
     is_deeply([Net::validMX::check_email_and_mx(email => $typed, resolver => $res)], [1, 'Passed', "user\@$isp.com"], "$typed is fixed");
   }
+}
+
+# corrupt replies, with fewer records than header->ancount, are resolution problems
+{
+  my $empty = {ancount => 1};
+  my $good = ['m2.example. 60 IN A 93.184.215.14'];
+  my @mx = ('d.example. 60 IN MX 10 m1.example.', 'd.example. 60 IN MX 20 m2.example.');
+
+  my $pkt = FakeResolver->new('d.example MX' => {answer => \@mx, cut => 1})->send('d.example', 'MX');
+  is($pkt->header->ancount, 2, 'corrupt reply: two records announced');
+  is(scalar(my @records = $pkt->answer), 1, 'corrupt reply: one record present');
+
+  my %zones = (
+    'MX reply without records' => {'d.example MX' => $empty},
+    'MX reply with a missing record' => {'d.example MX' => {answer => \@mx, cut => 1}, 'm2.example A' => $good},
+    'A reply for the MX' => {'d.example MX' => [$mx[0]], 'm1.example A' => $empty},
+    'AAAA reply for the MX' => {'d.example MX' => [$mx[0]], 'm1.example AAAA' => $empty},
+    'A reply for the CNAME of the MX' => {
+      'd.example MX' => [$mx[0]],
+      'm1.example A' => ['m1.example. 60 IN CNAME c.example.'],
+      'c.example A'  => $empty,
+    },
+    'implicit MX reply' => {'d.example A' => $empty},
+    'implicit MX reply for a CNAME' => {'d.example A' => ['d.example. 60 IN CNAME c.example.'], 'c.example A' => $empty},
+  );
+  foreach my $name (sort keys %zones) {
+    foreach my $return (1, 0) {
+      ($rv, $reason) = eval { check($zones{$name}, resolution_problem_return => $return) };
+      is($@, '', "corrupt $name does not die");
+      is($rv, $return, "corrupt $name returns resolution_problem_return => $return");
+      like($reason, qr/Resolution Problem/, "corrupt $name is a resolution problem");
+    }
+  }
+
+  ($rv) = eval { check({'d.example MX' => \@mx, 'm1.example A' => $empty, 'm2.example A' => $good}, resolution_problem_return => 0) };
+  is($rv, 1, 'a good MX after one with a corrupt reply passes');
 }
 
 done_testing;

@@ -210,14 +210,25 @@ sub _default_resolver {
   return $res;
 }
 
+# Number of records really present in the answer section, header->ancount is
+# the announced one and may be higher in a corrupt packet
+sub _answer_count {
+  my ($packet) = @_;
+  my @answer = $packet->answer;
+  return scalar(@answer);
+}
+
 # Send a query, any reply that does not tell if the records exist (SERVFAIL,
-# REFUSED, ...) is a resolution problem and returns undef like a timeout
+# REFUSED, ...) or that is corrupt, with fewer records than announced, is a
+# resolution problem and returns undef like a timeout
 sub _lookup {
   my ($res, $name, $type) = @_;
   my $packet = $res->send($name, $type);
 
   return undef unless (defined $packet);
-  return $packet->header->rcode =~ /^(?:NOERROR|NXDOMAIN)$/ ? $packet : undef;
+  return undef unless ($packet->header->rcode =~ /^(?:NOERROR|NXDOMAIN)$/);
+  return undef if (_answer_count($packet) < $packet->header->ancount);
+  return $packet;
 }
 
 # Address records of a host: A or, if there are none, AAAA
@@ -225,7 +236,7 @@ sub _lookup_address {
   my ($res, $name) = @_;
   my $packet = _lookup($res, $name, 'A');
 
-  return $packet if (!defined $packet or $packet->header->ancount > 0);
+  return $packet if (!defined $packet or _answer_count($packet) > 0);
   return _lookup($res, $name, 'AAAA');
 }
 
@@ -344,7 +355,7 @@ sub check_valid_mx {
       return (0, $reason);  
     }
 
-    #Perform the DNS Query - Changed to Send instead of Query method to utilize the ancount method
+    #Perform the DNS Query - Changed to Send instead of Query method to get also the replies without answers
     $packet = _lookup($res, $domain, 'MX');
 
     #Net::DNS::Resolver had an error
@@ -354,9 +365,9 @@ sub check_valid_mx {
       return($params{'resolution_problem_return'}, "Test $resolution_problem_status due to a Resolution Problem retrieving the MX Records");
     }
 
-    print "DEBUG: Number of Answers in the MX resolution packet is: ".$packet->header->ancount."\n" if $params{'debug'};
+    print "DEBUG: Number of Answers in the MX resolution packet is: "._answer_count($packet)."\n" if $params{'debug'};
     #Parse the Query
-    if ($packet->header->ancount > 0) {
+    if (_answer_count($packet) > 0) {
       if (defined ($packet->answer)) {
         @answer = $packet->answer;
 
@@ -410,10 +421,10 @@ sub check_valid_mx {
               print "DEBUG: Test Passed by Default\n" if $params{'debug'};
               return ($params{'resolution_problem_return'}, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
             }
-            print "DEBUG: $i - Number of Answers in the MX->A resolution packet is: ".$packet->header->ancount."\n" if $params{'debug'}; 
+            print "DEBUG: $i - Number of Answers in the MX->A resolution packet is: "._answer_count($packet)."\n" if $params{'debug'}; 
 
             #TEST TO SEE IF IT'S AN AAAA IPv6 RECORD - Thanks to Subramanian MOONESAMY sm@megawatt.resistor.net for pointing this out!
-            if (defined $packet && $packet->header->ancount < 1) {
+            if (defined $packet && _answer_count($packet) < 1) {
               $packet = _lookup($res, $answer[$i]->exchange, 'AAAA');
 
               if (!defined ($packet)) {
@@ -422,11 +433,11 @@ sub check_valid_mx {
                 print "DEBUG: Test Passed by Default\n" if $params{'debug'};
                 return ($params{'resolution_problem_return'}, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
               }
-              print "DEBUG: $i - Number of Answers in the MX->AAAA resolution packet is: ".$packet->header->ancount."\n" if $params{'debug'};
+              print "DEBUG: $i - Number of Answers in the MX->AAAA resolution packet is: "._answer_count($packet)."\n" if $params{'debug'};
             }
           }
 
-          if (defined $packet && $packet->header->ancount > 0) {
+          if (defined $packet && _answer_count($packet) > 0) {
             @answer2 = $packet->answer;
 
             print "DEBUG: $i - Resolution type of ".$answer[$i]->exchange.": ".$answer2[0]->type."\n" if $params{'debug'}; 
@@ -453,7 +464,7 @@ sub check_valid_mx {
                 return ($params{'resolution_problem_return'}, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
               }
 
-              if ($packet->header->ancount > 0) {
+              if (_answer_count($packet) > 0) {
                 if (defined ($packet->answer)) {
                   @answer3 = $packet->answer; 
                   if ($answer3[0]->type =~ /^A(?:AAA)?$/) {
@@ -494,7 +505,7 @@ sub check_valid_mx {
                 return (0, $reason);
               }
             }
-          } else { # ! $packet->header->ancount > 0
+          } else { # ! _answer_count($packet) > 0
 
             #IF THIS IS THE LAST MX RECORD AND THE EXCHANGE IS BLANK, WE FAIL IT
             if (_blank_exchange($answer[$i])) {
@@ -518,8 +529,6 @@ sub check_valid_mx {
 
             # Keep looping, unless this was the last answer in the MX
             # resolution packet.
-            # XXX $packet->header->ancount, in the case of corrupt packets,
-            # may differ from the actual number of records and may return unwanted failures
             if ($i == $#answer) {
 
               #MX RECORD RETURNED DOES NOT RESOLVE
@@ -592,8 +601,8 @@ sub check_implicit_mx {
     return ($resolution_problem_return, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
   }
 
-  print "DEBUG: Number of Answers in the Implicit A record resolution packet is: ".$packet->header->ancount."\n" if $debug;
-  if ($packet->header->ancount > 0) {
+  print "DEBUG: Number of Answers in the Implicit A record resolution packet is: "._answer_count($packet)."\n" if $debug;
+  if (_answer_count($packet) > 0) {
     @answer = $packet->answer;
     if ($answer[0]->type =~ /^A(?:AAA)?$/) {
       print "DEBUG: $SenderDomain has no MX Records - Using Implicit A Record: ".$answer[0]->address."\n" if $debug;
@@ -616,7 +625,7 @@ sub check_implicit_mx {
         return ($resolution_problem_return, 'Test '.$resolution_problem_status.' due to a Resolution Problem');
       }
 
-      if ($packet->header->ancount > 0) {
+      if (_answer_count($packet) > 0) {
         if (defined ($packet->answer)) {
           @answer2 = $packet->answer;
           if ($answer2[0]->type =~ /^A(?:AAA)?$/) {
@@ -1008,7 +1017,7 @@ the function check_valid_mx with a single email address as the only argument:
 check_valid_mx will return a true/false integer as the first value and a descriptive text message as warranted.
 
 NOTE: In the event of a DNS resolution problem, we do NOT return a failure.  We return a success to prevent DNS outages and delays from producing too many false positives.
-A timeout and any reply other than NOERROR or NXDOMAIN, such as SERVFAIL or REFUSED, are resolution problems.  To return a failure instead, set C<resolution_problem_return> to 0:
+A timeout and any reply other than NOERROR or NXDOMAIN, such as SERVFAIL or REFUSED, are resolution problems, and so is a corrupt reply with fewer records than its header announces.  To return a failure instead, set C<resolution_problem_return> to 0:
 
 	($rv, $reason) = Net::validMX::check_valid_mx(email => 'kevin.mcgrail@peregrinehw.com', resolution_problem_return => 0);
 
@@ -1296,7 +1305,7 @@ kevin.mcgrail-netvalidmx@mcgrail.com
 
 =item v2.6.1 Released November 18, 2026.  All the functions accept named arguments as well as positional ones.  check_email_and_mx forwards the check_valid_mx options.  Documentation fixes and a SEE ALSO section.
 
-=item v2.7.0 Released December 30, 2026.  Changes that can affect existing code: C<new> keeps its settings in the object and no longer changes the C<$Net::validMX::*> defaults of the function calls; SERVFAIL, REFUSED and similar DNS replies are resolution problems and pass by default; check_email_validity rejects a trailing newline; an implicit MX that is a CNAME that does not resolve fails.
+=item v2.7.0 Released December 30, 2026.  Changes that can affect existing code: C<new> keeps its settings in the object and no longer changes the C<$Net::validMX::*> defaults of the function calls; SERVFAIL, REFUSED and similar DNS replies, and corrupt ones, are resolution problems and pass by default; check_email_validity rejects a trailing newline; an implicit MX that is a CNAME that does not resolve fails.
 
 =back
 
