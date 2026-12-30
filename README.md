@@ -69,6 +69,11 @@ USE
     is not applied to it and it should not append a default domain or a
     search list to the names it looks up.
 
+    The settings passed to "new" ("debug", "allow_ip_address_as_mx",
+    "flag_intranets", "resolution_problem_return", "query_timeout" and
+    "resolver") apply only to the methods called on that object.  The defaults
+    of the function calls are the "$Net::validMX::*" variables.
+
   check_email_validity
     To check if an email address is formatted correctly, call the function
     check_email_validity with a single email address as the only argument:
@@ -92,7 +97,7 @@ USE
     warranted, and a sanitized version of the email address argument.
 
     With the named form the options of check_valid_mx ("resolver", "debug",
-    "allow_ip_address_as_mx", "resolution_problem_return" and
+    "allow_ip_address_as_mx", "flag_intranets", "resolution_problem_return" and
     "query_timeout") can be passed too, and they are forwarded to
     check_valid_mx:
 

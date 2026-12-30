@@ -169,4 +169,28 @@ like($reason, qr/Localhost/, 'LOCALHOST as MX reason');
   is(scalar(@warnings), 0, 'check_spf_for_domain: no warnings without SPF records');
 }
 
+# the settings of an object do not leak
+{
+  my %zone = ('d.example A' => ['d.example. 60 IN A 10.0.0.1']);
+  my $obj = Net::validMX->new(resolver => FakeResolver->new(%zone), flag_intranets => 0, resolution_problem_return => 0, query_timeout => 9, allow_ip_address_as_mx => 0);
+  is($Net::validMX::FLAG_INTRANETS, 1, 'new does not change $FLAG_INTRANETS');
+  is($Net::validMX::RESOLUTION_PROBLEM_RETURN, 1, 'new does not change $RESOLUTION_PROBLEM_RETURN');
+  is($Net::validMX::QUERY_TIMEOUT, 4, 'new does not change $QUERY_TIMEOUT');
+  is($Net::validMX::ALLOW_IP_ADDRESS_AS_MX, 1, 'new does not change $ALLOW_IP_ADDRESS_AS_MX');
+  is(($obj->check_valid_mx('user@d.example'))[0], 1, 'flag_intranets of the object is used');
+  is(($obj->check_email_and_mx('user@d.example'))[0], 1, 'flag_intranets of the object is used by check_email_and_mx');
+  is(($obj->invalid_mx('10.0.0.1'))[0], 0, 'flag_intranets of the object is used by invalid_mx');
+  is((check(\%zone))[0], 0, 'function calls keep the default');
+  is((check(\%zone, flag_intranets => 0))[0], 1, 'flag_intranets as an argument');
+
+  my $strict = Net::validMX->new(resolver => FakeResolver->new('d.example MX' => 'TIMEOUT'), resolution_problem_return => 0);
+  is(($strict->check_valid_mx('user@d.example'))[0], 0, 'resolution_problem_return of the object is used');
+
+  my $debug = Net::validMX->new(debug => 1);
+  is(Net::validMX::get_debug(), 0, 'debug of the object does not change the default');
+  is($debug->get_debug, 1, 'get_debug as a method');
+  $debug->set_debug(0);
+  is($debug->get_debug, 0, 'set_debug as a method');
+}
+
 done_testing;

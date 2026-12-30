@@ -230,24 +230,30 @@ sub _lookup_address {
 
 sub new {
   my ($class, %params) = @_;
-  my $self = bless {%params}, $class;
+  return bless {%params}, $class;
+}
 
-  $DEBUG = $self->{'debug'} if (defined $self->{'debug'} and $self->{'debug'} ne '');
-  $ALLOW_IP_ADDRESS_AS_MX = $self->{'allow_ip_address_as_mx'} if (defined $self->{'allow_ip_address_as_mx'} and $self->{'allow_ip_address_as_mx'} ne '');
-  $FLAG_INTRANETS = $self->{'flag_intranets'} if (defined $self->{'flag_intranets'} and $self->{'flag_intranets'} ne '');
-  $RESOLUTION_PROBLEM_RETURN = $self->{'resolution_problem_return'} if (defined $self->{'resolution_problem_return'} and $self->{'resolution_problem_return'} ne '');
-  $QUERY_TIMEOUT = $self->{'query_timeout'} if (defined $self->{'query_timeout'} and $self->{'query_timeout'} ne '');
+# Value of a setting: the argument of the call, the one of the object or the
+# package default
+sub _setting {
+  my ($value, $self, $name, $default) = @_;
 
-  return $self;
+  return $value if (defined $value);
+  return $self->{$name} if (defined $self and defined $self->{$name} and $self->{$name} ne '');
+  return $default;
 }
 
 sub get_debug {
-  return $DEBUG;
+  return _setting(undef, (_is_object($_[0]) ? $_[0] : undef), 'debug', $DEBUG);
 }
 
 sub set_debug {
   my %params = _args(\@_, ['debug']);
-  $DEBUG = $params{'debug'};
+  if (_is_object($_[0])) {
+    $_[0]->{'debug'} = $params{'debug'};
+  } else {
+    $DEBUG = $params{'debug'};
+  }
 }
 
 sub get_output_result {
@@ -294,10 +300,11 @@ sub check_valid_mx {
   $params{'email'} = $params{'sender'} unless ($params{'email'});
 
   #CONSTANTS / SETTABLE OPTIONS
-  $params{'debug'} = $DEBUG unless (defined $params{'debug'});
-  $params{'allow_ip_address_as_mx'} = $ALLOW_IP_ADDRESS_AS_MX unless (defined $params{'allow_ip_address_as_mx'});
-  $params{'resolution_problem_return'} = $RESOLUTION_PROBLEM_RETURN unless (defined $params{'resolution_problem_return'});
-  $params{'query_timeout'} = $QUERY_TIMEOUT unless (defined $params{'query_timeout'});
+  $params{'debug'} = _setting($params{'debug'}, $self, 'debug', $DEBUG);
+  $params{'allow_ip_address_as_mx'} = _setting($params{'allow_ip_address_as_mx'}, $self, 'allow_ip_address_as_mx', $ALLOW_IP_ADDRESS_AS_MX);
+  $params{'flag_intranets'} = _setting($params{'flag_intranets'}, $self, 'flag_intranets', $FLAG_INTRANETS);
+  $params{'resolution_problem_return'} = _setting($params{'resolution_problem_return'}, $self, 'resolution_problem_return', $RESOLUTION_PROBLEM_RETURN);
+  $params{'query_timeout'} = _setting($params{'query_timeout'}, $self, 'query_timeout', $QUERY_TIMEOUT);
   $params{'resolver'} = $self->{'resolver'} if (not defined $params{'resolver'} and defined $self);
   $params{'resolver'} = $RESOLVER unless (defined $params{'resolver'});
 
@@ -424,7 +431,7 @@ sub check_valid_mx {
             print "DEBUG: $i - Resolution type of ".$answer[$i]->exchange.": ".$answer2[0]->type."\n" if $params{'debug'}; 
             if ($answer2[0]->type =~ /^A{1,4}/) {
               print "DEBUG: $i - A Name Address for ".$answer[$i]->exchange.": ".$answer2[0]->address."\n" if $params{'debug'};
-              ($rv, $reason) = invalid_mx($answer2[0]->address);
+              ($rv, $reason) = invalid_mx(ip => $answer2[0]->address, flag_intranets => $params{'flag_intranets'});
               if ($rv == 1 or ($rv == 2 && $i == $#answer)) {
                 if ($rv == 2) {
                   $reason .= ' - All MX Records Failed';
@@ -450,7 +457,7 @@ sub check_valid_mx {
                   @answer3 = $packet->answer; 
                   if ($answer3[0]->type =~ /^A(?:AAA)?$/) {
                     print "DEBUG: $i - CNAME Resolution of Type: ".$answer3[0]->type." - Address: ".$answer3[0]->address."\n" if $params{'debug'};
-                    ($rv, $reason) = invalid_mx($answer3[0]->address);
+                    ($rv, $reason) = invalid_mx(ip => $answer3[0]->address, flag_intranets => $params{'flag_intranets'});
                     if ($rv == 1 or ($rv == 2 && $i == $#answer)) {
                       if ($rv == 2) {
                         $reason .= ' - All MX Records Failed';
@@ -470,7 +477,7 @@ sub check_valid_mx {
                 }
               } else {
                 if ($params{'allow_ip_address_as_mx'} > 0 && $answer[$i]->exchange =~ /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/) {
-                  ($rv, $reason) = invalid_mx($answer[$i]->exchange);
+                  ($rv, $reason) = invalid_mx(ip => $answer[$i]->exchange, flag_intranets => $params{'flag_intranets'});
                   if ($rv) {
                     return (0, $reason);
                   } else {
@@ -498,7 +505,7 @@ sub check_valid_mx {
             } else {
               #PERHAPS WE'LL ALLOW AN IP ADDRESS AS AN MX FOR CLOWNS WHO CONFIGURE DNS INCORRECTLY
               if ($params{'allow_ip_address_as_mx'} > 0 && $answer[$i]->exchange =~ /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/) {
-                ($rv, $reason) = invalid_mx($answer[$i]->exchange);
+                ($rv, $reason) = invalid_mx(ip => $answer[$i]->exchange, flag_intranets => $params{'flag_intranets'});
                 if ($rv) {
                   return (0, $reason);
                 } else {
@@ -530,7 +537,8 @@ sub check_valid_mx {
     print "DEBUG: Checking Implicit MX is set to $check_implicit_mx\n" if $params{'debug'};
 
     if ($check_implicit_mx > 0) {
-      ($rv, $reason) = check_implicit_mx($domain, $res, $params{'debug'}, $params{'resolution_problem_return'});
+      ($rv, $reason) = check_implicit_mx(domain => $domain, resolver => $res, debug => $params{'debug'},
+        resolution_problem_return => $params{'resolution_problem_return'}, flag_intranets => $params{'flag_intranets'});
       if (defined $rv) {
         return ($rv, $reason);
       }
@@ -553,17 +561,19 @@ sub _blank_exchange {
 }
 
 sub check_implicit_mx {
-  my %params = _args(\@_, ['domain', 'resolver', 'debug', 'resolution_problem_return'], ['query_timeout']);
+  my %params = _args(\@_, ['domain', 'resolver', 'debug', 'resolution_problem_return'], ['query_timeout', 'flag_intranets']);
   my $self = _is_object($_[0]) ? $_[0] : undef;
   my ($SenderDomain, $res, $debug, $resolution_problem_return) = @params{'domain', 'resolver', 'debug', 'resolution_problem_return'};
 
   my ($rv, $reason, $packet, @answer, @answer2, $resolution_problem_status);
 
   #CONSTANTS/SETTABLE OPTIONS
-  $resolution_problem_return = $RESOLUTION_PROBLEM_RETURN unless (defined $resolution_problem_return);
+  $debug = _setting($debug, $self, 'debug', 0);
+  $resolution_problem_return = _setting($resolution_problem_return, $self, 'resolution_problem_return', $RESOLUTION_PROBLEM_RETURN);
+  $params{'flag_intranets'} = _setting($params{'flag_intranets'}, $self, 'flag_intranets', $FLAG_INTRANETS);
   $res = $self->{'resolver'} if (not defined $res and defined $self);
   $res = $RESOLVER unless (defined $res);
-  $res = _default_resolver(defined $params{'query_timeout'} ? $params{'query_timeout'} : $QUERY_TIMEOUT) unless (defined $res);
+  $res = _default_resolver(_setting($params{'query_timeout'}, $self, 'query_timeout', $QUERY_TIMEOUT)) unless (defined $res);
   return ($resolution_problem_return, 'Test '.($resolution_problem_return > 0 ? 'Passed' : 'Failed').' due to a Resolution Problem') unless (defined $res);
 
   if ($resolution_problem_return > 0) {
@@ -586,7 +596,7 @@ sub check_implicit_mx {
     @answer = $packet->answer;
     if ($answer[0]->type =~ /^A(?:AAA)?$/) {
       print "DEBUG: $SenderDomain has no MX Records - Using Implicit A Record: ".$answer[0]->address."\n" if $debug;
-      ($rv, $reason) = invalid_mx($answer[0]->address);
+      ($rv, $reason) = invalid_mx(ip => $answer[0]->address, flag_intranets => $params{'flag_intranets'});
       if ($rv) {
         print "DEBUG: Test Failed - $reason\n" if $debug;
         return (0, $reason);
@@ -610,7 +620,7 @@ sub check_implicit_mx {
           @answer2 = $packet->answer;
           if ($answer2[0]->type =~ /^A(?:AAA)?$/) {
              print "DEBUG: CNAME Resolution of Type: ".$answer2[0]->type." - Address: ".$answer2[0]->address."\n" if $debug;
-            ($rv, $reason) = invalid_mx($answer2[0]->address);
+            ($rv, $reason) = invalid_mx(ip => $answer2[0]->address, flag_intranets => $params{'flag_intranets'});
             if ($rv > 0) {
               print "DEBUG: Test Failed - $reason\n" if $debug;
               return (0, $reason);
@@ -640,7 +650,7 @@ sub check_implicit_mx {
 }
 
 sub invalid_mx {
-  my %params = _args(\@_, ['ip']);
+  my %params = _args(\@_, ['ip'], ['flag_intranets']);
   my $ip = $params{'ip'};
   my ($flag_intranets);
 
@@ -651,7 +661,7 @@ sub invalid_mx {
     return (1, "Invalid use of 0/8, 255/8 or 127/8 ($ip) as an MX record");
   }
 
-  $flag_intranets = $FLAG_INTRANETS;
+  $flag_intranets = _setting($params{'flag_intranets'}, (_is_object($_[0]) ? $_[0] : undef), 'flag_intranets', $FLAG_INTRANETS);
 
   #10/8 
   if ($flag_intranets && $ip =~ /^10\./) {
@@ -731,7 +741,7 @@ sub int_to_truefalse {
   }
 }
 
-my @CHECK_VALID_MX_OPTIONS = qw(resolver debug allow_ip_address_as_mx resolution_problem_return query_timeout);
+my @CHECK_VALID_MX_OPTIONS = qw(resolver debug allow_ip_address_as_mx flag_intranets resolution_problem_return query_timeout);
 
 sub check_email_and_mx {
   my %params = _args(\@_, ['email'], \@CHECK_VALID_MX_OPTIONS);
@@ -1009,6 +1019,11 @@ Net::DNS::Packet (or undef on errors).  It is used as is: C<query_timeout>
 is not applied to it and it should not append a default domain or a
 search list to the names it looks up.
 
+The settings passed to C<new> (C<debug>, C<allow_ip_address_as_mx>,
+C<flag_intranets>, C<resolution_problem_return>, C<query_timeout> and
+C<resolver>) apply only to the methods called on that object.  The defaults
+of the function calls are the C<$Net::validMX::*> variables.
+
 
 =head2 check_email_validity
 
@@ -1032,7 +1047,8 @@ check_email_and_mx will return a true/false integer where E<gt> 0 indicates that
 as warranted, and a sanitized version of the email address argument.
 
 With the named form the options of check_valid_mx (C<resolver>, C<debug>,
-C<allow_ip_address_as_mx>, C<resolution_problem_return> and C<query_timeout>)
+C<allow_ip_address_as_mx>, C<flag_intranets>, C<resolution_problem_return>
+and C<query_timeout>)
 can be passed too, and they are forwarded to check_valid_mx:
 
 	($rv, $reason, $sanitized_email) = Net::validMX::check_email_and_mx(email => 'kevin.mcgrail@peregrinehw.com', resolver => $res);
