@@ -147,7 +147,7 @@ BEGIN {
     require Exporter;
 
     @ISA     = qw(Exporter DynaLoader);
-    $VERSION = '2.6.1';
+    $VERSION = '2.7.0';
     $DEBUG   = 0;
     $ALLOW_IP_ADDRESS_AS_MX = 1;
     $FLAG_INTRANETS = 1;
@@ -160,17 +160,18 @@ sub version      { $VERSION; }
 
 @EXPORT_OK = qw(check_valid_mx get_output_result check_email_and_mx check_email_validity get_domain_from_email);
 
+# True for the object of a method call
+sub _is_object {
+  my ($arg) = @_;
+  return (ref $arg and UNIVERSAL::isa($arg, __PACKAGE__)) ? 1 : 0;
+}
+
 # Arguments of the public subs: either the historical positional list or
 # key => value pairs.  The named form is used when there is an even number
 # of arguments and the first one is a known key name, otherwise the
 # arguments are mapped onto the positional names.  With $trailing_pairs
 # set, the arguments after the positional ones are key => value pairs, as
 # in ($email, %params).  The object of a method call is skipped.
-sub _is_object {
-  my ($arg) = @_;
-  return (ref $arg and UNIVERSAL::isa($arg, __PACKAGE__)) ? 1 : 0;
-}
-
 sub _args {
   my ($args, $positional, $named_only, $trailing_pairs) = @_;
   my %known = map { $_ => 1 } @$positional, @{$named_only || []};
@@ -766,6 +767,7 @@ sub check_email_and_mx {
   # CHECK FOR INCOMPLETE ADDRESSES AT LARGE ISPS
   $email =~ s/\@aol\.?$/\@aol.com/i;
   $email =~ s/\@hotmail\.?$/\@hotmail.com/i;
+  $email =~ s/\@live\.?$/\@live.com/i;
   $email =~ s/\@gmail\.?$/\@gmail.com/i;
 
   print "DEBUG: e-mail address is now: $email<br>\n" if $debug;
@@ -991,6 +993,11 @@ The named form is used when the first argument is one of the key names
 of the function and the number of arguments is even; the positional form
 is kept for backward compatibility.
 
+The functions can also be called as methods of an object returned by C<new>:
+
+	my $validmx = Net::validMX->new(resolution_problem_return => 0);
+	($rv, $reason, $sanitized_email) = $validmx->check_email_and_mx('kevin.mcgrail@peregrinehw.com');
+
 =head2 check_valid_mx
 
 To check if an email address could be valid by checking the DNS, call
@@ -1001,6 +1008,13 @@ the function check_valid_mx with a single email address as the only argument:
 check_valid_mx will return a true/false integer as the first value and a descriptive text message as warranted.
 
 NOTE: In the event of a DNS resolution problem, we do NOT return a failure.  We return a success to prevent DNS outages and delays from producing too many false positives.
+A timeout and any reply other than NOERROR or NXDOMAIN, such as SERVFAIL or REFUSED, are resolution problems.  To return a failure instead, set C<resolution_problem_return> to 0:
+
+	($rv, $reason) = Net::validMX::check_valid_mx(email => 'kevin.mcgrail@peregrinehw.com', resolution_problem_return => 0);
+
+C<sender> can be used in place of C<email> as the name of the argument.
+
+A domain without MX records is checked by its A records or, if there are none, its AAAA records; see L</check_implicit_mx>.
 
 By default a new Net::DNS::Resolver is created for every call.  To reuse a
 resolver (for example one that caches answers) pass it with the C<resolver>
@@ -1034,6 +1048,7 @@ check_email_validity with a single email address as the only argument:
 	$rv = Net::validMX::check_email_validity(email => 'kevin.mcgrail@peregrinehw.com');
 
 check_email_validity will return a true/false integer where E<gt> 0 indicates that the email address looks valid.
+An address with a trailing newline is not valid, so C<chomp> any address read from a file or from user input.
 
 
 =head2 check_email_and_mx
@@ -1126,12 +1141,15 @@ avoids any confusion:
 
 =head2 check_implicit_mx
 
-Sub that checks the implicit MX (the A record) of a domain that has no MX records:
+Sub that checks the implicit MX (the A record or, if there is none, the AAAA record) of a domain that has no MX records:
 
 	($rv, $reason) = Net::validMX::check_implicit_mx($domain, $res, $debug, $resolution_problem_return);
 	($rv, $reason) = Net::validMX::check_implicit_mx(domain => $domain, resolver => $res);
 
 When no resolver is given, C<$Net::validMX::RESOLVER> or a new Net::DNS::Resolver is used.
+C<resolution_problem_return>, C<query_timeout> and C<flag_intranets> are accepted as named arguments too.
+
+A CNAME is followed once; the check fails if its target does not resolve or is another CNAME.
 
 =cut
 
@@ -1141,8 +1159,11 @@ Sub that checks if an IP address can not be used as a mail exchanger:
 
 	($rv, $reason) = Net::validMX::invalid_mx('10.0.0.1');
 	($rv, $reason) = Net::validMX::invalid_mx(ip => '10.0.0.1');
+	($rv, $reason) = Net::validMX::invalid_mx(ip => '10.0.0.1', flag_intranets => 0);
 
-invalid_mx returns 0 for a usable address, otherwise a value E<gt> 0 and the reason.
+invalid_mx returns 0 for a usable address, otherwise a value E<gt> 0 and the reason.  The value is 2 for private
+addresses (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and fc00::/7), which are accepted when C<flag_intranets> is 0,
+and 1 for the other reserved IPv4 and IPv6 ranges.
 
 =cut
 
@@ -1170,6 +1191,8 @@ Sub that returns "True" or "False" for a return code:
 	Net::validMX::set_debug(debug => 1);
 	$debug = Net::validMX::get_debug();
 	$version = Net::validMX::version();
+
+Called as methods, set_debug and get_debug change and return the setting of the object only.
 
 =cut
 
@@ -1272,6 +1295,8 @@ kevin.mcgrail-netvalidmx@mcgrail.com
 =item v2.6.0 Released November 18, 2026. check_valid_mx can use a resolver passed by the caller.  Null MX records are detected with recent Net::DNS versions, which return '.' as their exchange.
 
 =item v2.6.1 Released November 18, 2026.  All the functions accept named arguments as well as positional ones.  check_email_and_mx forwards the check_valid_mx options.  Documentation fixes and a SEE ALSO section.
+
+=item v2.7.0 Released December 30, 2026.  Changes that can affect existing code: C<new> keeps its settings in the object and no longer changes the C<$Net::validMX::*> defaults of the function calls; SERVFAIL, REFUSED and similar DNS replies are resolution problems and pass by default; check_email_validity rejects a trailing newline; an implicit MX that is a CNAME that does not resolve fails.
 
 =back
 

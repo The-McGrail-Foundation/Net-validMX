@@ -193,4 +193,12 @@ like($reason, qr/Localhost/, 'LOCALHOST as MX reason');
   is($debug->get_debug, 0, 'set_debug as a method');
 }
 
+# incomplete addresses at large ISPs
+foreach my $isp (qw(aol hotmail live gmail)) {
+  my $res = FakeResolver->new("$isp.com A" => ["$isp.com. 60 IN A 93.184.215.14"]);
+  foreach my $typed ("user\@$isp", "user\@$isp.") {
+    is_deeply([Net::validMX::check_email_and_mx(email => $typed, resolver => $res)], [1, 'Passed', "user\@$isp.com"], "$typed is fixed");
+  }
+}
+
 done_testing;
