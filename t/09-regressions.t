@@ -116,4 +116,8 @@ is((Net::validMX::invalid_mx($_))[0], 0, "$_ is a public address")
 is($rv, 0, 'implicit MX: a dangling CNAME fails');
 like($reason, qr/does not resolve/, 'implicit MX: dangling CNAME reason');
 
+# trailing newline
+is(Net::validMX::check_email_validity("user\@d.example\n"), 0, 'an address with a trailing newline is not valid');
+is(Net::validMX::check_email_validity('user@d.example'), 1, 'the same address without it is valid');
+
 done_testing;
